@@ -43,6 +43,12 @@ How often a Trainer expects a Client to perform an assigned Workout Template —
 expectation in a system with no schedule, and the sole basis for saying a Client is behind.
 _Avoid_: Schedule, cadence, quota
 
+**Folder**:
+How a Trainer files Workout Templates in their own Library. One level deep; a Template sits
+in at most one, or is Unfiled. Organisation only: it carries no order or schedule, publishes no
+Version when a Template moves, and a Client never sees one.
+_Avoid_: Program, block, category
+
 **Prescribed**:
 An adjective, not a thing. A Workout Template is *prescribed* when a Trainer has assigned
 it to a Client. A Client's own Templates are not prescribed.
