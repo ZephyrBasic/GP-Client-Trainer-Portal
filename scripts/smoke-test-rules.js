@@ -12,7 +12,7 @@
  * Exits non-zero if any expectation fails, so it can gate a commit.
  * Reads EXPO_PUBLIC_FIREBASE_* from .env by hand, like the other scripts.
  *
- * A full pass is currently **70 passed, 0 failed**. Any other number means a
+ * A full pass is currently **81 passed, 0 failed**. Any other number means a
  * rule moved or an assertion was added without updating this line and the
  * matching one in CLAUDE.md.
  */
@@ -201,6 +201,17 @@ const main = async () => {
 
     await expect('client discards her own Session', 'allow', () =>
         deleteDoc(doc(db, 'sessions', ownSessionId)))
+
+    // Left open on purpose: her trainer ends it below, the in-person case where
+    // a forgotten Start on her phone would otherwise lock him out. His delete is
+    // also the cleanup.
+    let leftOpenId = null
+    await expect('client leaves a Session open on her phone', 'allow', async () => {
+        const ref = await addDoc(collection(db, 'sessions'), {
+            clientId: uid.maya, status: 'active', exercises: [],
+        })
+        leftOpenId = ref.id
+    })
 
     await expect('client reads another trainer\'s Template', 'deny', () =>
         getDoc(doc(db, 'workoutTemplates', T.fullBody)).then((s) => {
@@ -474,6 +485,12 @@ const main = async () => {
     await expect('trainer discards a live Session he started', 'allow', () =>
         deleteDoc(doc(db, 'sessions', discardId)))
 
+    await expect('trainer edits a live Session his client started', 'deny', () =>
+        updateDoc(doc(db, 'sessions', leftOpenId), { status: 'completed' }))
+
+    await expect('trainer ends a live Session his client started', 'allow', () =>
+        deleteDoc(doc(db, 'sessions', leftOpenId)))
+
     // ADR 0002: a Version is immutable. A write to an existing document is an
     // update, never a create, so the author's create permission cannot be used
     // to overwrite one by reusing its id.
@@ -568,6 +585,49 @@ const main = async () => {
         // which reports its own failure either way.
         await as('zephyr').catch(() => {})
         await restoreFixture()
+    }
+
+    // === Template folders ================================================
+    //
+    // A Trainer's own filing, readable and writable by him alone. Filing a
+    // Template is an update to its identity document, which the author already
+    // owns, so no new Template rule was needed - only the folder's own.
+    const folderId = `smoke-folder-${Date.now()}`
+    await as('zephyr')
+    try {
+        await expect('trainer creates a folder', 'allow', () =>
+            setDoc(doc(db, 'templateFolders', folderId), { ownerId: uid.zephyr, name: 'Smoke test' }))
+
+        await expect('trainer creates a folder in another trainer\'s name', 'deny', () =>
+            setDoc(doc(db, 'templateFolders', `${folderId}-forged`), { ownerId: uid.patrick, name: 'Forged' }))
+
+        await expect('trainer creates a folder carrying extra fields', 'deny', () =>
+            setDoc(doc(db, 'templateFolders', `${folderId}-extra`), {
+                ownerId: uid.zephyr, name: 'Extra', clientId: uid.maya,
+            }))
+
+        await expect('trainer files his own Template in it', 'allow', () =>
+            updateDoc(doc(db, 'workoutTemplates', T.lowerA), { folderId }))
+
+        await as('patrick')
+
+        await expect('trainer reads another trainer\'s folder', 'deny', () =>
+            getDoc(doc(db, 'templateFolders', folderId)))
+
+        await expect('trainer renames another trainer\'s folder', 'deny', () =>
+            updateDoc(doc(db, 'templateFolders', folderId), { name: 'Mine now' }))
+
+        await as('zephyr')
+
+        await expect('trainer unfiles his Template', 'allow', () =>
+            updateDoc(doc(db, 'workoutTemplates', T.lowerA), { folderId: deleteField() }))
+
+        await expect('trainer deletes his own folder', 'allow', () =>
+            deleteDoc(doc(db, 'templateFolders', folderId)))
+    } finally {
+        await as('zephyr').catch(() => {})
+        await updateDoc(doc(db, 'workoutTemplates', T.lowerA), { folderId: deleteField() }).catch(() => {})
+        await deleteDoc(doc(db, 'templateFolders', folderId)).catch(() => {})
     }
 
     await signOut(auth).catch(() => {})

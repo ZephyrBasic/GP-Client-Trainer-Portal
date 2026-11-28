@@ -8,8 +8,8 @@ import ThemedView from '../../../../components/ThemedView'
 import ThemedText from '../../../../components/ThemedText'
 import BackPill from '../../../../components/BackPill'
 import ThemedButton from '../../../../components/ThemedButton'
-import ThemedCard from '../../../../components/ThemedCard'
 import ActiveSessionBanner from '../../../../components/ActiveSessionBanner'
+import ClientOpenSessionCard from '../../../../components/ClientOpenSessionCard'
 import PrescribedWorkoutList from '../../../../components/PrescribedWorkoutList'
 import WeeklyCompletionCard from '../../../../components/WeeklyCompletionCard'
 import WorkoutListItem from '../../../../components/WorkoutListItem'
@@ -134,7 +134,8 @@ const ClientDetail = () => {
 
     // One open Session per Client still holds (ADR 0003), whoever starts it.
     // A Session the Trainer started can be resumed or discarded from here; one
-    // the Client started is theirs to finish, so it only blocks.
+    // the Client started blocks starting, but the Trainer can end it (see
+    // ClientOpenSessionCard) for the in-person case.
     const ownOpen = activeSession && activeSession.startedBy === profile?.uid ? activeSession : null
     const blocked = Boolean(activeSession) || starting
 
@@ -165,6 +166,20 @@ const ClientDetail = () => {
             await discardSession(ownOpen.id)
         } catch (err) {
             setStartError(err.message || 'Could not discard this session.')
+        }
+        setDiscarding(false)
+    }
+
+    // A Session the Client left open on their own phone. Deleting it is all
+    // there is to do: it holds no performed Sets (they live on the Client's
+    // device until completion), and the Client's live screen is subscribed to
+    // the document, so it closes there as it does for a discard elsewhere.
+    const endClientSession = async () => {
+        setDiscarding(true)
+        try {
+            await discardSession(activeSession.id)
+        } catch (err) {
+            setStartError(err.message || 'Could not end this session.')
         }
         setDiscarding(false)
     }
@@ -223,12 +238,12 @@ const ClientDetail = () => {
                             </>
                         ) : activeSession ? (
                             <>
-                                <ThemedCard muted>
-                                    <ThemedText variant="meta" tone="muted">
-                                        {clientProfile?.name ?? 'This client'} has a session open on their own
-                                        phone. It needs finishing or discarding there before you start another.
-                                    </ThemedText>
-                                </ThemedCard>
+                                <ClientOpenSessionCard
+                                    session={activeSession}
+                                    clientName={clientProfile?.name}
+                                    onEnd={endClientSession}
+                                    ending={discarding}
+                                />
                                 <Spacer height={Space.lg} />
                             </>
                         ) : null}
