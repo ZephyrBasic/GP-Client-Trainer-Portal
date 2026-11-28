@@ -526,7 +526,7 @@ const LiveSession = ({
                     <PlaceholderRows />
                 ) : (
                     <>
-                        <ThemedText>This session is no longer here. It may have been discarded.</ThemedText>
+                        <ThemedText>This session is no longer here. It was discarded or ended, possibly from another phone.</ThemedText>
                         <Spacer height={16} />
                         <ThemedButton onPress={leave}>
                             <ThemedText variant="body" tone="onPrimary" style={styles.primaryBtnText}>{leaveLabel}</ThemedText>
@@ -670,6 +670,8 @@ const LiveSession = ({
                         <Spacer height={Space.xxl} />
                         <ExerciseSetEditor
                             name={exercise.name}
+                            exerciseId={exercise.exerciseId}
+                            infoClientId={session?.clientId}
                             fields={exercise.fields}
                             sets={exercise.sets}
                             hint={exercise.target}

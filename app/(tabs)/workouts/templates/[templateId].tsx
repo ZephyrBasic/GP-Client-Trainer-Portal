@@ -21,12 +21,14 @@ import AddButton from '../../../../components/AddButton'
 import FieldError from '../../../../components/FieldError'
 import UnsavedChangesSheet from '../../../../components/UnsavedChangesSheet'
 import { showToast } from '../../../../components/Toast'
+import FolderPicker from '../../../../components/FolderPicker'
 import { Space, SCREEN_PADDING } from '../../../../constants/Layout'
 import { FontFamily } from '../../../../constants/Type'
 import { useAuth } from '../../../../contexts/AuthContext'
 import { draftsFrom, useExerciseDraft } from '../../../../hooks/useExerciseDraft'
 import { useLeave } from '../../../../hooks/useLeave'
 import { useOffline } from '../../../../hooks/useOffline'
+import { useTemplateFolders } from '../../../../hooks/useTemplateFolders'
 import {
     publishTemplateVersion,
     useTemplateVersion,
@@ -116,6 +118,8 @@ const EditWorkoutTemplate = () => {
         offline: versionOffline,
         retry: retryVersion,
     } = useTemplateVersion(templateId, template?.currentVersionId)
+    // Only to offer a folder to file this in; a Client's own Templates have none.
+    const { folders } = useTemplateFolders(profile?.role === 'trainer' ? profile.uid : null)
     const offline = useOffline(templateOffline, versionOffline)
 
     // Either read can be the one that timed out, and the banner offers a single
@@ -337,6 +341,18 @@ const EditWorkoutTemplate = () => {
                     />
                     <FieldError>{errors.name}</FieldError>
 
+                    {profile?.role === 'trainer' && folders.length > 0 ? (
+                        <>
+                            <Spacer height={Space.lg} />
+                            <FolderPicker
+                                templateId={templateId}
+                                folderId={template?.folderId}
+                                folders={folders}
+                                disabled={saving}
+                            />
+                        </>
+                    ) : null}
+
                     <Spacer height={Space.xl} />
                     <View style={styles.sectionHead}>
                         <SectionLabel>EXERCISES</SectionLabel>
@@ -372,6 +388,7 @@ const EditWorkoutTemplate = () => {
                             <Spacer height={Space.xl} />
                             <ExerciseSetEditor
                                 name={exercise.name}
+                                exerciseId={exercise.exerciseId}
                                 fields={exercise.fields}
                                 sets={exercise.sets}
                                 hint="Targets. Leave a box blank if it doesn't apply."

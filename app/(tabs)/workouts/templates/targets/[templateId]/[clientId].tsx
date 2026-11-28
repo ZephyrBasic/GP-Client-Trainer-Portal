@@ -205,6 +205,8 @@ const ClientTargets = () => {
                             for each. */}
                         <ExerciseSetEditor
                             name={exercise.name}
+                            exerciseId={exercise.exerciseId}
+                            infoClientId={clientId}
                             fields={exercise.fields}
                             sets={exercise.sets}
                             hint={templateSummary(version?.exercises?.[exIndex]?.sets)}

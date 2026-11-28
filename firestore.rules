@@ -178,7 +178,7 @@ service cloud.firestore {
       allow read: if isOwner(resource.data.clientId) || isLinkedTrainer(resource.data.clientId);
       allow create: if isOwner(request.resource.data.clientId) || trainerStarts();
       allow update: if isOwner(resource.data.clientId) || trainerFinishes();
-      allow delete: if isOwner(resource.data.clientId) || trainerRunsLive();
+      allow delete: if isOwner(resource.data.clientId) || trainerEndsLive();
 
       // The one write a Trainer has here: running a Session *for* their Client,
       // on the Trainer's phone - the beta demo. It is still the Client's
@@ -195,6 +195,17 @@ service cloud.firestore {
       function trainerRunsLive() {
         return isLinkedTrainer(resource.data.clientId)
           && resource.data.get('startedBy', null) == request.auth.uid
+          && resource.data.status == 'active';
+      }
+      // Ending a Session the Client left open on their own phone, so the
+      // Trainer can start one with them in person. Delete only, and only while
+      // it is live: an active Session holds no performed Sets (check-off lives
+      // on the Client's device until completion), so nothing recorded is lost,
+      // and a completed one is history the Trainer still cannot touch. Without
+      // this, one forgotten Start on the Client's phone locked the Trainer out
+      // of the session in front of them (ADR 0003 keeps one open per Client).
+      function trainerEndsLive() {
+        return isLinkedTrainer(resource.data.clientId)
           && resource.data.status == 'active';
       }
       // Whose it is, and who started it, are fixed - otherwise finishing could
@@ -271,6 +282,27 @@ service cloud.firestore {
         // its id.
         allow update, delete: if false;
       }
+    }
+
+    match /templateFolders/{folderId} {
+      // How a Trainer files their own Library (hooks/useTemplateFolders). The
+      // owner and nobody else, on every verb: a folder name can name a Client
+      // ("Rehab - knee"), and a Client never sees the Library anyway. The
+      // Template points at its folder through its own `folderId`, which the
+      // workoutTemplates update rule already limits to the author.
+      function folderWellFormed(data) {
+        return data.keys().hasOnly(['ownerId', 'name', 'createdAt'])
+          && data.name is string
+          && data.name.size() > 0
+          && data.name.size() <= 40;
+      }
+
+      allow read: if isOwner(resource.data.ownerId);
+      allow create: if isOwner(request.resource.data.ownerId) && folderWellFormed(request.resource.data);
+      allow update: if isOwner(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && folderWellFormed(request.resource.data);
+      allow delete: if isOwner(resource.data.ownerId);
     }
 
     match /assignments/{assignmentId} {

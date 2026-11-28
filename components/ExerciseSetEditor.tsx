@@ -1,7 +1,9 @@
+import { useMemo, useState } from 'react'
 import { StyleSheet, TextInput, useColorScheme, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 
 import Checkbox from './Checkbox'
+import ExerciseInfoModal from './ExerciseInfoModal'
 import FieldError from './FieldError'
 import SwipeToDelete from './SwipeToDelete'
 import ThemedText from './ThemedText'
@@ -9,6 +11,7 @@ import Pressable from './Touchable'
 import { Colors } from '../constants/Colors'
 import { Radius, Space } from '../constants/Layout'
 import { FontFamily, Type } from '../constants/Type'
+import { EXERCISES } from '../constants/exerciseCatalog'
 import type { SetField } from '../types/exercise'
 import { cleanSetInput, setInputKeyboard, type SetDraft } from '../utils/setDraft'
 
@@ -38,6 +41,14 @@ const TRAIL_WIDTH = 48
 type Props = {
     /** The Exercise's display name, denormalised by the caller. */
     name: string
+    /**
+     * Given, a play button beside the name opens the Exercise's how-to page
+     * (components/ExerciseInfoModal) - the demo, what it trains, and how this
+     * Client has been doing on it - without leaving the screen.
+     */
+    exerciseId?: string | null
+    /** Whose progress that page charts; see ExerciseInfoModal. */
+    infoClientId?: string | null
     /** Which measurements this Exercise declares; also the order columns render in. */
     fields: SetField[]
     sets: SetDraft[]
@@ -108,6 +119,8 @@ type Props = {
  */
 const ExerciseSetEditor = ({
     name,
+    exerciseId,
+    infoClientId,
     fields,
     sets,
     hint,
@@ -128,14 +141,37 @@ const ExerciseSetEditor = ({
     const done = progress?.done ?? (checked ?? []).filter(Boolean).length
     const total = progress?.total ?? sets.length
     const canRemoveSet = Boolean(onRemoveSet) && editable && sets.length > 1
+    const [infoOpen, setInfoOpen] = useState(false)
+
+    // A custom Exercise is not in the bundled catalog; it still gets the page,
+    // with what the Set already knows about it, and the "no video" state.
+    const record = useMemo(
+        () =>
+            exerciseId
+                ? (EXERCISES.find((e) => e.id === exerciseId) ?? { id: exerciseId, name, fields, tags: [] })
+                : null,
+        [exerciseId, name, fields]
+    )
 
     return (
         <View style={styles.exercise}>
             <View style={styles.headerRow}>
                 <View style={styles.nameWrap}>
-                    <ThemedText variant="cardTitle" tone="title" style={styles.name} numberOfLines={2} role="heading">
-                        {name}
-                    </ThemedText>
+                    <View style={styles.nameRow}>
+                        <ThemedText variant="cardTitle" tone="title" style={styles.name} numberOfLines={2} role="heading">
+                            {name}
+                        </ThemedText>
+                        {record ? (
+                            <Pressable
+                                onPress={() => setInfoOpen(true)}
+                                accessibilityLabel={`How to do ${name}`}
+                                hitSlop={6}
+                                style={styles.infoButton}
+                            >
+                                <Ionicons name="play-circle" size={22} color={theme.iconColorFocused} />
+                            </Pressable>
+                        ) : null}
+                    </View>
                     {hint ? (
                         <ThemedText variant="small" tone="muted">
                             {hint}
@@ -258,6 +294,15 @@ const ExerciseSetEditor = ({
 
             <FieldError>{error}</FieldError>
 
+            {infoOpen ? (
+                <ExerciseInfoModal
+                    exercise={record}
+                    clientId={infoClientId}
+                    onClose={() => setInfoOpen(false)}
+                    backLabel="Back"
+                />
+            ) : null}
+
             {/* Add set is the everyday action and gets the pill. Dropping the
                 whole Exercise is a smaller text button set apart at the right,
                 not a twin pill beside it - grouped equals read as equally safe. */}
@@ -308,6 +353,20 @@ const styles = StyleSheet.create({
     },
     name: {
         fontSize: 17,
+        flexShrink: 1,
+    },
+    nameRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: Space.xs,
+    },
+    // 32 drawn plus the hitSlop: a full 48 would push every name down a line.
+    infoButton: {
+        width: 32,
+        height: 32,
+        marginVertical: -Space.xs,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     progress: {
         flexDirection: 'row',
