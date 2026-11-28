@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Modal, ScrollView, StyleSheet, useColorScheme, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
@@ -6,6 +7,12 @@ import ThemedText from './ThemedText'
 import BackPill from './BackPill'
 import SectionLabel from './SectionLabel'
 import VideoEmbed from './VideoEmbed'
+import ExerciseProgressChart from './ExerciseProgressChart'
+import Pressable from './Touchable'
+import { useAuth } from '../contexts/AuthContext'
+import { useClients } from '../hooks/useClients'
+import { useSessions } from '../hooks/useSessions'
+import { exerciseProgress } from '../utils/exerciseProgress'
 import { Colors } from '../constants/Colors'
 import { Radius, Space } from '../constants/Layout'
 import { fieldsFor, tagValues, titleCase } from '../utils/exerciseSearch'
@@ -24,25 +31,57 @@ const FIELD_ICONS = {
     durationSeconds: 'stopwatch-outline',
 }
 
+type Props = {
+    exercise: any
+    onClose: () => void
+    /**
+     * Whose progress to chart. Given wherever the Session or targets belong to
+     * one Client - live, a Client's targets. Absent, a Client sees their own,
+     * and a Trainer picks which of their Clients to look at.
+     */
+    clientId?: string | null
+    /** What the back control says; it depends on what this was opened over. */
+    backLabel?: string
+}
+
 /**
- * The how-to page for one exercise, reached from the info button in the picker.
+ * The how-to page for one exercise, reached from the play button in the picker
+ * and beside every Exercise name in a set editor.
  *
  * It is a stacked modal rather than a pushed route on purpose: the picker is
  * itself a Modal, and on native a Modal sits above the navigator, so a pushed
  * screen would open *behind* it. Layering keeps the client's search and filter
  * state intact underneath, so closing this returns them exactly where they were.
  *
- * Laid out for a phone held one-handed mid-set: the video is the first thing on
- * screen, and everything below it is glanceable rather than read.
+ * Top to bottom: how this person has been doing on it, what it trains and how
+ * it's logged, then the demo. Progress leads because the page is mostly opened
+ * mid-workout to decide what to lift next, and the video is for the times the
+ * movement itself is in question (review feedback, 2026-11).
  */
-const ExerciseInfoModal = ({ exercise, onClose }) => {
+const ExerciseInfoModal = ({ exercise, onClose, clientId, backLabel = 'Back to exercise list' }: Props) => {
     const colorScheme = useColorScheme()
     const theme = Colors[colorScheme] ?? Colors.light
     // Real device insets rather than a hardcoded padding - a Dynamic Island needs
     // more room than a status bar, and Android varies again. Zero on web.
     const insets = useSafeAreaInsets()
+    const { profile } = useAuth()
+    const isTrainer = profile?.role === 'trainer'
+
+    // A Trainer opening this from the Library or a Template has no one Client
+    // in view, so they choose; anywhere else the Client is given or is the reader.
+    const choosing = isTrainer && !clientId
+    const { clients } = useClients(choosing && exercise ? profile.uid : null)
+    const [chosen, setChosen] = useState<string | null>(null)
+    const chosenClient = clients.find((c) => c.uid === chosen) ?? clients[0] ?? null
+    const whose = clientId ?? (choosing ? chosenClient?.uid : profile?.uid) ?? null
+    const { sessions, loading: sessionsLoading } = useSessions(exercise ? whose : null)
 
     if (!exercise) return null
+
+    const series = exerciseProgress(sessions, { id: exercise.id, name: exercise.name, fields: fieldsFor(exercise) })
+    const whoName = isTrainer
+        ? ((choosing ? chosenClient?.name : clients.find((c) => c.uid === clientId)?.name) ?? '').split(' ')[0] || null
+        : null
 
     const muscles = tagValues(exercise, 'muscle')
     const equipment = tagValues(exercise, 'equipment')
@@ -73,7 +112,7 @@ const ExerciseInfoModal = ({ exercise, onClose }) => {
                     {/* The app's one back control (components/BackPill); this was
                         a green "‹ Back" text link that screen readers could not
                         find at all. */}
-                    <BackPill onPress={onClose} label="Back to exercise list" />
+                    <BackPill onPress={onClose} label={backLabel} />
                 </View>
 
                 <ScrollView
@@ -90,16 +129,38 @@ const ExerciseInfoModal = ({ exercise, onClose }) => {
                         </View>
                     ) : null}
 
-                    <View style={styles.videoWrap}>
-                        {exercise.videoUrl ? (
-                            <VideoEmbed url={exercise.videoUrl} clip={exercise.clip} />
-                        ) : (
-                            <View style={[styles.noVideo, { backgroundColor: theme.uiBackground }]}>
-                                <Ionicons name="videocam-off-outline" size={26} color={theme.iconColor} />
-                                <ThemedText variant="small" tone="muted">
-                                    No how-to video for this one yet.
-                                </ThemedText>
+                    <View style={styles.section}>
+                        {choosing && clients.length > 1 ? (
+                            <View style={[styles.chipRow, styles.whoRow]}>
+                                {clients.map((c) => {
+                                    const on = c.uid === chosenClient?.uid
+                                    return (
+                                        <Pressable
+                                            key={c.uid}
+                                            onPress={() => setChosen(c.uid)}
+                                            accessibilityRole="radio"
+                                            accessibilityState={{ selected: on }}
+                                            style={[
+                                                styles.chip,
+                                                on
+                                                    ? { backgroundColor: theme.accentTint, borderColor: theme.iconColorFocused }
+                                                    : { backgroundColor: theme.uiBackground, borderColor: theme.line },
+                                            ]}
+                                        >
+                                            <ThemedText variant="small" tone={on ? 'accent' : 'body'}>
+                                                {(c.name ?? 'Client').split(' ')[0]}
+                                            </ThemedText>
+                                        </Pressable>
+                                    )
+                                })}
                             </View>
+                        ) : null}
+                        {choosing && clients.length === 0 ? (
+                            <ThemedText variant="meta" tone="muted">
+                                Progress shows here once you have clients logging this exercise.
+                            </ThemedText>
+                        ) : (
+                            <ExerciseProgressChart series={series} loading={sessionsLoading && whose != null} who={whoName} />
                         )}
                     </View>
 
@@ -120,6 +181,20 @@ const ExerciseInfoModal = ({ exercise, onClose }) => {
                             <Chip key={f} label={FIELD_LABELS[f] ?? f} icon={FIELD_ICONS[f]} />
                         ))}
                     </Section>
+
+                    <View style={styles.section}>
+                        <SectionLabel style={styles.sectionLabel}>How to do it</SectionLabel>
+                        {exercise.videoUrl ? (
+                            <VideoEmbed url={exercise.videoUrl} clip={exercise.clip} />
+                        ) : (
+                            <View style={[styles.noVideo, { backgroundColor: theme.uiBackground }]}>
+                                <Ionicons name="videocam-off-outline" size={26} color={theme.iconColor} />
+                                <ThemedText variant="small" tone="muted">
+                                    No how-to video for this one yet.
+                                </ThemedText>
+                            </View>
+                        )}
+                    </View>
                 </ScrollView>
             </View>
         </Modal>
@@ -150,8 +225,8 @@ const styles = StyleSheet.create({
         height: 6,
         borderRadius: 3,
     },
-    videoWrap: {
-        marginTop: Space.xl,
+    whoRow: {
+        marginBottom: Space.md,
     },
     noVideo: {
         width: '100%',

@@ -172,6 +172,7 @@ const NewWorkoutTemplate = () => {
                             <Spacer height={Space.xl} />
                             <ExerciseSetEditor
                                 name={exercise.name}
+                                exerciseId={exercise.exerciseId}
                                 fields={exercise.fields}
                                 sets={exercise.sets}
                                 hint="Targets. Leave a box blank if it doesn't apply."

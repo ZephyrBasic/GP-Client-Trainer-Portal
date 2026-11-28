@@ -393,6 +393,7 @@ const LogWorkout = () => {
                             <Spacer height={Space.xl} />
                             <ExerciseSetEditor
                                 name={exercise.name}
+                                exerciseId={exercise.exerciseId}
                                 fields={exercise.fields}
                                 sets={exercise.sets}
                                 hint={exercise.previous}
