@@ -13,6 +13,7 @@ import {
     createTemplateFolder,
     deleteTemplateFolder,
     FOLDER_NAME_MAX,
+    folderErrorMessage,
     folderNameError,
     renameTemplateFolder,
 } from '../hooks/useTemplateFolders'
@@ -58,19 +59,24 @@ const FolderSheet = ({ visible, onClose, ownerId, folders, folder, templateIds =
             inputRef.current?.focus()
             return
         }
+        setBusy(true)
         if (!folder) {
-            createTemplateFolder(ownerId, name)
-            showToast(`Folder "${name.trim()}" created.`)
-            onClose()
+            try {
+                await createTemplateFolder(ownerId, name)
+                showToast(`Folder "${name.trim()}" created.`)
+                onClose()
+            } catch (err) {
+                setError(folderErrorMessage(err))
+                setBusy(false)
+            }
             return
         }
-        setBusy(true)
         try {
             await renameTemplateFolder(folder.id, name)
             showToast('Folder renamed.')
             onClose()
         } catch (err) {
-            setError(err?.message || 'That did not save. Try again.')
+            setError(folderErrorMessage(err))
             setBusy(false)
         }
     }
@@ -82,7 +88,7 @@ const FolderSheet = ({ visible, onClose, ownerId, folders, folder, templateIds =
             showToast(templateIds.length ? 'Folder deleted. Its templates are in Unfiled.' : 'Folder deleted.')
             onClose()
         } catch (err) {
-            setError(err?.message || 'That did not save. Try again.')
+            setError(folderErrorMessage(err))
             setBusy(false)
         }
     }
@@ -140,7 +146,7 @@ const FolderSheet = ({ visible, onClose, ownerId, folders, folder, templateIds =
                 <>
                     <ThemedButton onPress={save} disabled={busy}>
                         <ThemedText variant="cardTitle" tone="onPrimary">
-                            {folder ? (busy ? 'Saving...' : 'Save name') : 'Create folder'}
+                            {busy ? 'Saving...' : folder ? 'Save name' : 'Create folder'}
                         </ThemedText>
                     </ThemedButton>
                     {folder ? (

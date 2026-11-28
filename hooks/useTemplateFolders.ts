@@ -33,13 +33,13 @@ export const FOLDER_NAME_MAX = 40
 
 /** Sorted by name, so the Library reads the same every time it opens. */
 export const useTemplateFolders = (ownerId?: string | null) => {
-    const { data, loading, offline, retry } = useFirestoreQuery(
+    const { data, loading, offline, error, retry } = useFirestoreQuery(
         () => (ownerId ? query(collection(db, FOLDERS), where('ownerId', '==', ownerId)) : null),
         [ownerId],
         { sort: (a, b) => (a.name ?? '').localeCompare(b.name ?? '') }
     )
 
-    return { folders: data, loading, offline, retry }
+    return { folders: data, loading, offline, error, retry }
 }
 
 /** The name a folder would be saved under, or why it can't be. */
@@ -52,17 +52,36 @@ export const folderNameError = (name: string, folders: any[], exceptId?: string 
 }
 
 /**
- * Not awaited by callers for the same reason startSession isn't: the write lands
- * in the local cache at once, so the Library shows the folder on its next frame
- * even offline, and a rejected write is a rules bug rather than user error.
+ * Creates a folder, resolving once the server accepts it or after a short wait.
+ *
+ * Not a plain await: a Firestore write's promise resolves only on the server's
+ * acknowledgement, which offline is never, and a sheet stuck on "Saving..." in
+ * a gym basement is worse than an optimistic close - the local cache already
+ * shows the folder. But a write the rules *refuse* comes back within a round
+ * trip, and swallowing that is how "Create folder" came to do nothing visible
+ * at all: the sheet closed, the toast said created, and the folder never
+ * appeared (review feedback, 2026-11). So a refusal inside the window throws;
+ * silence past it is taken as offline and treated as success.
  */
-export const createTemplateFolder = (ownerId: string, name: string): string => {
+export const createTemplateFolder = async (ownerId: string, name: string): Promise<string> => {
     const ref = doc(collection(db, FOLDERS))
-    setDoc(ref, { ownerId, name: name.trim(), createdAt: serverTimestamp() }).catch((err) =>
-        console.warn('[folders] create was not accepted:', err)
-    )
+    const write = setDoc(ref, { ownerId, name: name.trim(), createdAt: serverTimestamp() })
+    await Promise.race([write, new Promise((resolve) => setTimeout(resolve, WRITE_WAIT_MS))])
+    // A refusal after the window has nobody left to tell; log it rather than
+    // leave an unhandled rejection.
+    write.catch((err) => console.warn('[folders] create was not accepted:', err))
     return ref.id
 }
+
+// How long to wait for the server before assuming offline. A refusal from the
+// rules arrives well inside this on any working connection.
+const WRITE_WAIT_MS = 2500
+
+/** A folder error said in words, so a rules refusal isn't a bare error code. */
+export const folderErrorMessage = (err: any): string =>
+    err?.code === 'permission-denied'
+        ? "Folders aren't available on this account yet. Nothing was saved."
+        : err?.message || 'That did not save. Try again.'
 
 export const renameTemplateFolder = (folderId: string, name: string): Promise<void> =>
     updateDoc(doc(db, FOLDERS, folderId), { name: name.trim() })

@@ -66,7 +66,7 @@ const WorkoutTemplates = () => {
     // Folders are a Trainer's filing (hooks/useTemplateFolders). A Client's own
     // saved Templates stay one flat list: there are a handful, and nobody asked.
     const isTrainer = profile?.role === 'trainer'
-    const { folders, offline: foldersOffline, retry: retryFolders } = useTemplateFolders(
+    const { folders, error: foldersError, offline: foldersOffline, retry: retryFolders } = useTemplateFolders(
         isTrainer ? profile.uid : null
     )
     const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
@@ -140,6 +140,19 @@ const WorkoutTemplates = () => {
                                 </>
                             )}
                         </ScreenSubtitle>
+                        {/* Said rather than shown as no folders: a refused read
+                            looks exactly like an empty Library otherwise, and
+                            New folder would then seem to do nothing. */}
+                        {isTrainer && foldersError ? (
+                            <>
+                                <ThemedCard muted>
+                                    <ThemedText variant="meta" tone="muted">
+                                        Folders couldn&apos;t be loaded, so templates are shown unfiled.
+                                    </ThemedText>
+                                </ThemedCard>
+                                <Spacer height={Space.md} />
+                            </>
+                        ) : null}
                     </>
                 }
                 ListFooterComponent={
